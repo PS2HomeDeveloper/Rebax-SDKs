@@ -211,3 +211,18 @@ jobs:
           gh release download "$tag" --pattern manifest.json --dir dist 2>/dev/null || true
           python3 scripts/common.py manifest --dir dist
           gh release upload "$tag" dist/*.tar.xz dist/manifest.json --clobber
+
+  notify:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' && github.event_name == 'repository_dispatch' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the engine build
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "ENGINE_DISPATCH_TOKEN is not set, the engine build was not started."
+            exit 1
+          fi
+          gh api repos/PS2HomeDeveloper/Rebax/dispatches -f event_type=rebax-sdk-published
