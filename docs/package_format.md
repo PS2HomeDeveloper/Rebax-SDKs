@@ -22,7 +22,7 @@ The PlayStation 2 package follows the same scheme: `standard` holds the PS2 SDK 
 
 ### Platform details
 
-- **Linux**: the C library is musl and SDL2 is a static library, so a Rebax executable for Linux is a single file.
+- **Linux**: the packages are built against glibc 2.31 and SDL2 is a static library. A Rebax executable for Linux is one dynamically linked file that uses the C library and the window, audio and graphics libraries of the system.
 - **Windows**: the package contains the import library `libSDL2.dll.a` and `bin/SDL2.dll`. When the package also contains a static `libSDL2.a`, Rebax links SDL2 statically and the executable is a single file.
 - **Android**: `graphics/lib` contains `libSDL2.so`, `libiconv.so` and `libcharset.so`. `graphics/java` contains the SDL2 Java sources, and `graphics/dex/classes.dex` is the compiled form of them. Rebax puts this file into the APK, so no Java tools are needed to build an APK.
 

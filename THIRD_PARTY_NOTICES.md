@@ -7,7 +7,7 @@ The SDK packages are assembled from the projects below. Each project keeps its o
 | Project | Used for | License | Source |
 | --- | --- | --- | --- |
 | SDL2 | Window, graphics and input library in every package | zlib License | https://github.com/libsdl-org/SDL |
-| musl libc | C library of the Linux packages | MIT License | https://musl.libc.org |
+| GNU C Library | Link stubs and headers of the Linux packages; executables use the system copy at run time | GNU LGPL 2.1 or later | https://www.gnu.org/software/libc/ |
 | LLVM compiler-rt and libc++ | Compiler runtime of the packages, and `libc++_shared.so` on Android | Apache License 2.0 with LLVM Exceptions | https://github.com/llvm/llvm-project |
 | mingw-w64 | C runtime and headers of the Windows packages | Zope Public License 2.1, with parts in the public domain or under permissive licenses | https://www.mingw-w64.org |
 | Android NDK | Sysroot and libraries of the Android packages | Apache License 2.0, and the licenses of its components | https://developer.android.com/ndk |

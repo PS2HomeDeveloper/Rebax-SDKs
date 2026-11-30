@@ -1,64 +1,70 @@
-import argparse, glob, os, shutil, sys, tarfile, urllib.request
+import argparse, glob, os, shutil, subprocess, sys, tarfile, urllib.request
 
 import common
 
 SDL2_VERSION = "2.32.10"
 
-BASE_PACKAGES = ["binutils", "musl-dev", "linux-headers", "gcc", "libc++-dev", "libc++-static",
-                 "llvm-libunwind-dev", "llvm-libunwind-static"]
-BUILD_PACKAGES = ["cmake", "ninja", "g++", "make", "libx11-dev", "libxext-dev", "libxrandr-dev",
-                  "libxcursor-dev", "libxi-dev", "libxfixes-dev", "libxrender-dev", "libxscrnsaver-dev",
-                  "alsa-lib-dev", "mesa-dev", "eudev-dev"]
-COMPILER_HEADERS = ["float.h", "iso646.h", "stdalign.h", "stdarg.h", "stdbool.h", "stddef.h",
-                    "stdnoreturn.h", "tgmath.h"]
-SKIP_HEADERS = ["c++", "python3.12", "mach-o"]
-RUNTIME_HEADERS = ["__libunwind_config.h", "libunwind.h", "libunwind.modulemap", "unwind.h",
-                   "unwind_arm_ehabi.h", "unwind_itanium.h"]
-CRT_FILES = ["crt1.o", "crti.o", "crtn.o", "Scrt1.o", "rcrt1.o"]
-LIB_FILES = ["libc.a", "libc.so", "libm.a", "libpthread.a", "libdl.a", "librt.a", "libutil.a",
-             "libresolv.a", "libcrypt.a", "libxnet.a"]
+BASE_PACKAGES = ["libc6-dev", "linux-libc-dev", "gcc", "binutils"]
+BUILD_PACKAGES = ["cmake", "ninja-build", "g++", "make", "pkg-config", "ca-certificates", "libx11-dev",
+                  "libxext-dev", "libxrandr-dev", "libxcursor-dev", "libxi-dev", "libxfixes-dev",
+                  "libxrender-dev", "libxss-dev", "libxkbcommon-dev", "libwayland-dev", "wayland-protocols",
+                  "libasound2-dev", "libpulse-dev", "libudev-dev", "libdbus-1-dev", "libgl1-mesa-dev",
+                  "libegl1-mesa-dev", "libgles2-mesa-dev", "libgbm-dev", "libdrm-dev"]
+SKIP_HEADERS_PREFIX = ("c++", "python", "llvm", "mach-o")
+CRT_FILES = ["Scrt1.o", "crti.o", "crtn.o"]
+SHARED_FILES = ["libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1"]
+STATIC_FILES = ["libc_nonshared.a"]
 
 
-def copy_files(patterns, dst_dir):
-    count = 0
+def multiarch():
+    return subprocess.check_output(["gcc", "-print-multiarch"]).decode().strip()
+
+
+def first_file(patterns):
     for pattern in patterns:
-        for src in sorted(glob.glob(pattern)):
-            if os.path.isfile(src):
-                os.makedirs(dst_dir, exist_ok=True)
-                shutil.copy2(src, dst_dir)
-                count += 1
-    return count
+        found = sorted(glob.glob(pattern))
+        if found:
+            return found[0]
+    return None
+
+
+def copy_required(name, dirs, dst_dir):
+    src = first_file([os.path.join(d, name) for d in dirs])
+    if src is None:
+        sys.exit("not found: " + name)
+    os.makedirs(dst_dir, exist_ok=True)
+    shutil.copy2(src, os.path.join(dst_dir, name))
 
 
 def collect_base(out):
+    triplet = multiarch()
     std_inc = os.path.join(out, "standard", "include")
-    rt_inc = os.path.join(out, "runtime", "include")
+    os.makedirs(std_inc, exist_ok=True)
     for name in sorted(os.listdir("/usr/include")):
         src = os.path.join("/usr/include", name)
-        if name in SKIP_HEADERS or name in COMPILER_HEADERS:
+        if name.startswith(SKIP_HEADERS_PREFIX) or name == triplet:
             continue
-        dst = rt_inc if name in RUNTIME_HEADERS else std_inc
-        os.makedirs(dst, exist_ok=True)
         if os.path.isdir(src):
-            shutil.copytree(src, os.path.join(dst, name), symlinks=False)
+            shutil.copytree(src, os.path.join(std_inc, name), symlinks=False, dirs_exist_ok=True)
         else:
-            shutil.copy2(src, dst)
-    if not os.path.isdir("/usr/include/c++/v1"):
-        sys.exit("libc++ headers not found")
-    shutil.copytree("/usr/include/c++/v1", os.path.join(rt_inc, "c++", "v1"))
+            shutil.copy2(src, std_inc)
+    arch_inc = os.path.join("/usr/include", triplet)
+    if not os.path.isdir(arch_inc):
+        sys.exit("architecture headers not found: " + arch_inc)
+    shutil.copytree(arch_inc, std_inc, symlinks=False, dirs_exist_ok=True)
 
     std_lib = os.path.join(out, "standard", "lib")
     rt_lib = os.path.join(out, "runtime", "lib")
-    if copy_files(["/usr/lib/" + n for n in CRT_FILES + LIB_FILES], std_lib) == 0:
-        sys.exit("musl libraries not found")
-    copy_files(["/lib/ld-musl-*.so.1"], std_lib)
-    copy_files(["/usr/lib/libc++.a", "/usr/lib/libc++abi.a", "/usr/lib/libunwind.a"], rt_lib)
-    copy_files(["/usr/lib/gcc/*/*/libgcc.a", "/usr/lib/gcc/*/*/libgcc_eh.a",
-                "/usr/lib/gcc/*/*/crtbegin*.o", "/usr/lib/gcc/*/*/crtend*.o"], rt_lib)
-    if not glob.glob(os.path.join(rt_lib, "libc++.a")):
-        sys.exit("libc++.a not found")
-    if not glob.glob(os.path.join(rt_lib, "libgcc.a")):
-        sys.exit("libgcc.a not found")
+    lib_dirs = ["/usr/lib/" + triplet, "/lib/" + triplet, "/usr/lib", "/lib"]
+    for name in CRT_FILES + SHARED_FILES + STATIC_FILES:
+        copy_required(name, lib_dirs, std_lib)
+    gcc_dirs = sorted(glob.glob("/usr/lib/gcc/" + triplet + "/*/"))
+    if not gcc_dirs:
+        sys.exit("gcc runtime directory not found")
+    for name in ["crtbeginS.o", "crtendS.o", "libgcc.a", "libgcc_eh.a"]:
+        copy_required(name, gcc_dirs, rt_lib)
+    os.makedirs(os.path.join(out, "runtime", "include"), exist_ok=True)
+    open(os.path.join(out, "runtime", "include", ".keep"), "w").close()
 
 
 def collect_graphics(out, work):
@@ -72,16 +78,16 @@ def collect_graphics(out, work):
     build = os.path.join(work, "sdl2-build")
     common.run(["cmake", "-S", os.path.join(work, "SDL2-" + SDL2_VERSION), "-B", build, "-G", "Ninja",
                 "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + prefix,
-                "-DSDL_SHARED=OFF", "-DSDL_STATIC=ON",
-                "-DSDL_TEST=OFF", "-DSDL_TESTS=OFF",
-                "-DSDL_X11=ON", "-DSDL_X11_SHARED=ON"])
+                "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+                "-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TEST=OFF", "-DSDL_TESTS=OFF"])
     common.run(["cmake", "--build", build, "--parallel"])
     common.run(["cmake", "--install", build])
     gfx = os.path.join(out, "graphics")
     shutil.copytree(os.path.join(prefix, "include"), os.path.join(gfx, "include"))
-    if copy_files([os.path.join(prefix, "lib", "libSDL2.a"), os.path.join(prefix, "lib", "libSDL2main.a")],
-                  os.path.join(gfx, "lib")) != 2:
-        sys.exit("SDL2 static libraries not installed")
+    os.makedirs(os.path.join(gfx, "lib"), exist_ok=True)
+    shutil.copy2(os.path.join(prefix, "lib", "libSDL2.a"), os.path.join(gfx, "lib"))
+    if not os.path.isfile(os.path.join(gfx, "lib", "libSDL2.a")):
+        sys.exit("SDL2 static library not installed")
     for path in glob.glob(os.path.join(gfx, "include", "SDL2", "SDL_test*.h")):
         os.remove(path)
 
@@ -100,13 +106,13 @@ def build(arch, out, work):
         if os.path.exists(d):
             shutil.rmtree(d)
     os.makedirs(work)
-    common.run(["apk", "add", "--no-cache"] + BASE_PACKAGES)
+    common.run(["apt-get", "install", "-y", "-qq", "--no-install-recommends"] + BASE_PACKAGES)
     collect_base(out)
-    common.run(["apk", "add", "--no-cache"] + BUILD_PACKAGES)
+    common.run(["apt-get", "install", "-y", "-qq", "--no-install-recommends"] + BUILD_PACKAGES)
     collect_graphics(out, work)
     strip_debug(out)
     with open(os.path.join(out, "SOURCE.txt"), "w") as f:
-        f.write("alpine musl, arch " + arch + "\nSDL2 " + SDL2_VERSION + " static\n")
+        f.write("debian bullseye glibc, arch " + arch + "\nSDL2 " + SDL2_VERSION + " static\n")
 
 
 def main():
