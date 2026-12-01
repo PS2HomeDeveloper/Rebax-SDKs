@@ -110,7 +110,7 @@ jobs:
           if [ "${{ matrix.script }}" = "ps2" ]; then
             python3 scripts/ps2.py --arg "${{ matrix.arg }}" --out sdk-out --source "$(cat source.txt)" --link link-out/ps2link.elf
           elif [ "${{ matrix.script }}" = "linux" ]; then
-            docker run --rm --platform "${{ matrix.platform }}" -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/w" -w /w debian:bullseye sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 > /dev/null && python3 scripts/linux.py --arg "${{ matrix.arg }}" --out sdk-out'
+            docker run --rm --platform "${{ matrix.platform }}" -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/w" -w /w debian:bullseye sh -c 'printf "deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n" > /etc/apt/sources.list && echo "Acquire::Check-Valid-Until false;" > /etc/apt/apt.conf.d/99archive && apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 > /dev/null && python3 scripts/linux.py --arg "${{ matrix.arg }}" --out sdk-out'
           else
             python3 scripts/${{ matrix.script }}.py --arg "${{ matrix.arg }}" --out sdk-out
           fi
