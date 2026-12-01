@@ -58,7 +58,7 @@ def collect_base(out):
     lib_dirs = ["/usr/lib/" + triplet, "/lib/" + triplet, "/usr/lib", "/lib"]
     for name in CRT_FILES + SHARED_FILES + STATIC_FILES:
         copy_required(name, lib_dirs, std_lib)
-    gcc_dirs = sorted(glob.glob("/usr/lib/gcc/" + triplet + "/*/"))
+    gcc_dirs = sorted(d for d in glob.glob("/usr/lib/gcc/*/*/") if os.path.isfile(os.path.join(d, "crtbeginS.o")))
     if not gcc_dirs:
         sys.exit("gcc runtime directory not found")
     for name in ["crtbeginS.o", "crtendS.o", "libgcc.a", "libgcc_eh.a"]:
