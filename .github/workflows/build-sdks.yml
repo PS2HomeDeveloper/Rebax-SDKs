@@ -162,8 +162,9 @@ jobs:
         shell: bash
         run: |
           case "$RUNNER_OS" in macOS) host=macos-arm64 ;; *) host=linux-x86_64 ;; esac
-          curl -fsSL "https://github.com/PS2HomeDeveloper/Rebax-Toolchains/releases/latest/download/rebax-clang-$host.tar.xz" | tar -xJ
-          python3 rebax-src/sdk/build.py --root sdk-out --target "${{ matrix.id }}" --clang "$PWD/clang/bin/clang"
+          mkdir -p rebax-clang
+          curl -fsSL "https://github.com/PS2HomeDeveloper/Rebax-Toolchains/releases/latest/download/rebax-clang-$host.tar.xz" | tar -xJ -C rebax-clang
+          python3 rebax-src/sdk/build.py --root sdk-out --target "${{ matrix.id }}" --clang "$PWD/rebax-clang/bin/clang"
           cat sdk-out/rebax/obj/manifest.txt
 
       - name: Pack
