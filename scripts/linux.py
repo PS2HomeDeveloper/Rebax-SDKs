@@ -4,7 +4,7 @@ import common
 
 SDL2_VERSION = "2.32.10"
 
-BASE_PACKAGES = ["libc6-dev", "linux-libc-dev", "gcc", "binutils"]
+BASE_PACKAGES = ["libc6-dev", "linux-libc-dev", "gcc", "g++", "binutils"]
 BUILD_PACKAGES = ["cmake", "ninja-build", "g++", "make", "pkg-config", "ca-certificates", "libx11-dev",
                   "libxext-dev", "libxrandr-dev", "libxcursor-dev", "libxi-dev", "libxfixes-dev",
                   "libxrender-dev", "libxss-dev", "libxkbcommon-dev", "libwayland-dev", "wayland-protocols",
@@ -63,8 +63,21 @@ def collect_base(out):
         sys.exit("gcc runtime directory not found")
     for name in ["crtbeginS.o", "crtendS.o", "libgcc.a", "libgcc_eh.a"]:
         copy_required(name, gcc_dirs, rt_lib)
-    os.makedirs(os.path.join(out, "runtime", "include"), exist_ok=True)
-    open(os.path.join(out, "runtime", "include", ".keep"), "w").close()
+    collect_cxx(out, triplet, gcc_dirs, rt_lib)
+
+
+def collect_cxx(out, triplet, gcc_dirs, rt_lib):
+    versions = sorted(d for d in glob.glob("/usr/include/c++/*") if os.path.isdir(d))
+    if not versions:
+        sys.exit("C++ headers not found: install libstdc++-dev")
+    cxx_inc = os.path.join(out, "runtime", "include", "c++")
+    shutil.copytree(versions[-1], cxx_inc, symlinks=False)
+    arch_cxx = os.path.join("/usr/include", triplet, "c++", os.path.basename(versions[-1]))
+    if not os.path.isdir(arch_cxx):
+        sys.exit("architecture C++ headers not found: " + arch_cxx)
+    shutil.copytree(arch_cxx, cxx_inc, symlinks=False, dirs_exist_ok=True)
+    shutil.rmtree(os.path.join(out, "standard", "include", "c++"), ignore_errors=True)
+    copy_required("libstdc++.a", gcc_dirs, rt_lib)
 
 
 def collect_graphics(out, work):
@@ -112,7 +125,7 @@ def build(arch, out, work):
     collect_graphics(out, work)
     strip_debug(out)
     with open(os.path.join(out, "SOURCE.txt"), "w") as f:
-        f.write("debian bullseye glibc, arch " + arch + "\nSDL2 " + SDL2_VERSION + " static\n")
+        f.write("debian bullseye glibc, arch " + arch + "\nlibstdc++ static\nSDL2 " + SDL2_VERSION + " static\n")
 
 
 def main():
