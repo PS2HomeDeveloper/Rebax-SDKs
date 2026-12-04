@@ -158,13 +158,19 @@ jobs:
           find sdk-out/rebax -type f | wc -l
 
       - name: Precompile the Rebax runtime
-        if: matrix.script != 'ps1' && matrix.script != 'ps2'
         shell: bash
         run: |
-          case "$RUNNER_OS" in macOS) host=macos-arm64 ;; *) host=linux-x86_64 ;; esac
-          mkdir -p rebax-clang
-          curl -fsSL "https://github.com/PS2HomeDeveloper/Rebax-Toolchains/releases/latest/download/rebax-clang-$host.tar.xz" | tar -xJ -C rebax-clang
-          python3 rebax-src/sdk/build.py --root sdk-out --target "${{ matrix.id }}" --clang "$PWD/rebax-clang/bin/clang"
+          case "${{ matrix.script }}" in
+            ps1) compiler="$PWD/ps1-tc/bin/mipsel-none-elf-gcc" ;;
+            ps2) compiler="$PWD/ps2dev-env/ee/bin/mips64r5900el-ps2-elf-gcc" ;;
+            *)
+              case "$RUNNER_OS" in macOS) host=macos-arm64 ;; *) host=linux-x86_64 ;; esac
+              mkdir -p rebax-clang
+              curl -fsSL "https://github.com/PS2HomeDeveloper/Rebax-Toolchains/releases/latest/download/rebax-clang-$host.tar.xz" | tar -xJ -C rebax-clang
+              compiler="$PWD/rebax-clang/bin/clang"
+              ;;
+          esac
+          python3 rebax-src/sdk/build.py --root sdk-out --target "${{ matrix.id }}" --compiler "$compiler"
           cat sdk-out/rebax/obj/manifest.txt
 
       - name: Pack
