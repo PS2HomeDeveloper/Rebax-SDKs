@@ -171,6 +171,68 @@ public class GameActivity extends SDLActivity {
 """
 
 
+GAME_RUN_ACTIVITY = """package org.rebax.game;
+
+import android.content.pm.ActivityInfo;
+import android.os.Bundle;
+import android.os.Process;
+
+import java.io.File;
+import java.io.FileOutputStream;
+
+public class GameRunActivity extends GameActivity {
+    private String libraryPath = "";
+
+    private File runFile(String name) {
+        File dir = new File(getFilesDir(), "run");
+        dir.mkdirs();
+        return new File(dir, name);
+    }
+
+    private void writeFile(String name, String text) {
+        try {
+            FileOutputStream out = new FileOutputStream(runFile(name));
+            out.write(text.getBytes("UTF-8"));
+            out.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    protected String[] getLibraries() {
+        return new String[0];
+    }
+
+    @Override
+    protected String getMainSharedObject() {
+        return libraryPath;
+    }
+
+    @Override
+    public void loadLibraries() {
+        System.load(libraryPath);
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        String path = getIntent().getStringExtra("rebax_lib");
+        libraryPath = path == null ? "" : path;
+        boolean landscape = !"0".equals(getIntent().getStringExtra("rebax_landscape"));
+        setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+        writeFile("pid", String.valueOf(Process.myPid()));
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
+    protected void onDestroy() {
+        writeFile("done", "1");
+        super.onDestroy();
+        Process.killProcess(Process.myPid());
+    }
+}
+"""
+
+
 def build_static_graphics(abi, ndk, llvm, gfx, work, cc, iconv_tar):
     info = ABIS[abi]
     prefix = os.path.join(work, "prefix-static")
@@ -269,6 +331,8 @@ def build_graphics(abi, ndk, llvm, out, work):
     os.makedirs(game_dst)
     with open(os.path.join(game_dst, "GameActivity.java"), "w") as f:
         f.write(GAME_ACTIVITY)
+    with open(os.path.join(game_dst, "GameRunActivity.java"), "w") as f:
+        f.write(GAME_RUN_ACTIVITY)
 
 
 PRUNE = [
